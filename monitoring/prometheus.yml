@@ -1,0 +1,26 @@
+global:
+  scrape_interval: 5s
+  evaluation_interval: 5s
+
+scrape_configs:
+  - job_name: "colab_llm_engine"
+    scheme: https
+    metrics_path: /metrics
+    static_configs:
+      - targets:
+          # Replace with the hostname (without https://) printed by Step 4 in Colab
+          - "REPLACE-WITH-LLM-TUNNEL.trycloudflare.com"
+        labels:
+          environment: "colab-t4"
+          component: "inference-engine"
+
+  - job_name: "colab_gpu_vram"
+    scheme: https
+    metrics_path: /metrics
+    static_configs:
+      - targets:
+          # Replace with the hostname (without https://) printed by Step 4 in Colab
+          - "REPLACE-WITH-VRAM-TUNNEL.trycloudflare.com"
+        labels:
+          environment: "colab-t4"
+          component: "gpu-telemetry"

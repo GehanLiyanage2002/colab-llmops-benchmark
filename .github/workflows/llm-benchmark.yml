@@ -1,0 +1,154 @@
+name: Colab T4 LLM Quantization Benchmark
+
+on:
+  workflow_dispatch:
+    inputs:
+      llm_url:
+        description: "Cloudflare Quick Tunnel URL for vLLM or SGLang (e.g. https://xxx.trycloudflare.com)"
+        required: true
+        type: string
+      vram_url:
+        description: "Optional Cloudflare Quick Tunnel URL for colab/vram_agent.py"
+        required: false
+        default: ""
+        type: string
+      engine:
+        description: "Inference engine running on Colab T4"
+        required: true
+        type: choice
+        default: vllm
+        options:
+          - vllm
+          - sglang
+      model_id:
+        description: "Hugging Face model ID served by the engine"
+        required: true
+        default: "Qwen/Qwen2.5-3B-Instruct"
+        type: string
+      quantization:
+        description: "Quantization profile label"
+        required: true
+        type: choice
+        default: fp16
+        options:
+          - fp16
+          - awq-4bit
+          - gptq-4bit
+      concurrency:
+        description: "Number of concurrent streaming requests"
+        required: true
+        default: "4"
+        type: string
+      min_tps:
+        description: "SLA Gate: minimum aggregate throughput (tokens/sec)"
+        required: true
+        default: "25"
+        type: string
+      max_vram_mb:
+        description: "SLA Gate: maximum peak GPU VRAM (MiB)"
+        required: true
+        default: "14800"
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  benchmark:
+    name: Benchmark ${{ inputs.engine }} (${{ inputs.quantization }})
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Set up Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+          cache-dependency-path: benchmarks/requirements.txt
+
+      - name: Install benchmark dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r benchmarks/requirements.txt
+
+      - name: Run quantization benchmark with SLA gate
+        id: run_bench
+        continue-on-error: true
+        env:
+          LLM_URL: ${{ inputs.llm_url }}
+          VRAM_URL: ${{ inputs.vram_url }}
+          ENGINE: ${{ inputs.engine }}
+          MODEL_ID: ${{ inputs.model_id }}
+          QUANTIZATION: ${{ inputs.quantization }}
+          CONCURRENCY: ${{ inputs.concurrency }}
+          MIN_TPS: ${{ inputs.min_tps }}
+          MAX_VRAM_MB: ${{ inputs.max_vram_mb }}
+        run: |
+          ARGS=(
+            --llm-url "$LLM_URL"
+            --engine "$ENGINE"
+            --model-id "$MODEL_ID"
+            --quantization "$QUANTIZATION"
+            --concurrency "$CONCURRENCY"
+            --min-tps "$MIN_TPS"
+            --max-vram-mb "$MAX_VRAM_MB"
+            --output-dir results
+            --strict-gate
+          )
+          if [ -n "$VRAM_URL" ]; then
+            ARGS+=(--vram-url "$VRAM_URL")
+          fi
+          python benchmarks/run_benchmark.py "${ARGS[@]}"
+
+      - name: Generate Markdown report and PNG comparison chart
+        if: always()
+        run: python benchmarks/generate_report.py --results-dir results
+
+      - name: Publish report to GitHub Job Summary
+        if: always()
+        run: |
+          if [ -f results/BENCHMARK_REPORT.md ]; then
+            cat results/BENCHMARK_REPORT.md >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "Benchmark report was not generated." >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - name: Upload benchmark results artifact
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: benchmark-results-${{ inputs.engine }}-${{ inputs.quantization }}-c${{ inputs.concurrency }}
+          path: results/
+          retention-days: 30
+
+      - name: Commit and push benchmark results
+        if: always()
+        env:
+          ENGINE: ${{ inputs.engine }}
+          QUANTIZATION: ${{ inputs.quantization }}
+          CONCURRENCY: ${{ inputs.concurrency }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add results/
+          if git diff --cached --quiet; then
+            echo "No new changes in results/ to commit."
+          else
+            git commit -m "chore(benchmark): update results for ${ENGINE} ${QUANTIZATION} (c=${CONCURRENCY}) [skip ci]"
+            git pull --rebase origin "${GITHUB_REF_NAME}" || true
+            git push origin "HEAD:${GITHUB_REF_NAME}"
+          fi
+
+      - name: Enforce SLA quality gate
+        if: always()
+        run: |
+          if [ "${{ steps.run_bench.outcome }}" == "failure" ]; then
+            echo "::error::Benchmark failed the configured SLA quality gate (min_tps=${{ inputs.min_tps }}, max_vram_mb=${{ inputs.max_vram_mb }}). Artifacts and reports were still saved."
+            exit 1
+          fi
+          echo "SLA quality gate passed."

@@ -1,0 +1,29 @@
+# Python byte-compiled / optimized files
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.pytest_cache/
+
+# Virtual environments
+.venv/
+venv/
+env/
+.venv-test/
+
+# Logs and local temp outputs
+*.log
+logs/
+tmp/
+.tmp/
+
+# Jupyter & OS artifacts
+.ipynb_checkpoints/
+.DS_Store
+Thumbs.db
+
+# IDE settings
+.vscode/
+.idea/
+
+# Note: results/ is intentionally tracked so GitHub Actions can commit benchmark reports & charts.
