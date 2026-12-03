@@ -1,0 +1,26 @@
+{
+  "timestamp_utc": "2026-12-03T02:04:41.879707+00:00",
+  "engine": "vllm",
+  "model_id": "Qwen/Qwen2.5-3B-Instruct",
+  "quantization": "fp16",
+  "concurrency": 4,
+  "num_requests": 8,
+  "max_tokens": 160,
+  "gpu_name": "Tesla T4",
+  "vram_samples": 26,
+  "total_tokens": 1280,
+  "wall_time_s": 16.649,
+  "throughput_tps": 76.88,
+  "avg_ttft_ms": 255.13,
+  "p95_ttft_ms": 342.58,
+  "avg_itl_ms": 50.45,
+  "peak_vram_mb": 12293.0,
+  "peak_vram_gb": 12.005,
+  "total_vram_gb": 15.0,
+  "avg_gpu_util_pct": 55.5,
+  "thresholds": {
+    "min_tps": 25.0,
+    "max_vram_mb": 14800.0
+  },
+  "sla_passed": true
+}
